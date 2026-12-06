@@ -17,6 +17,7 @@ import { fromLonLat, toLonLat, transformExtent } from 'ol/proj.js';
 import { ScaleLine, defaults as defaultControls } from 'ol/control.js';
 import { fromUrl } from 'geotiff';
 import { aboutHtml } from './about.js';
+import { initRegion } from './region.js';
 
 const DATA = `${import.meta.env.BASE_URL}data/`;
 const $ = (s) => document.querySelector(s);
@@ -39,9 +40,10 @@ const bandMeta = (k = bandKey()) => S.index.meta.bands[k];
 function fmtTime(min) {
   if (min == null || !isFinite(min)) return '—';
   if (min < 1) return '< 1 min';
-  if (min < 60) return `${Math.round(min)} min`;
-  const h = Math.floor(min / 60);
-  const m = Math.round(min - h * 60);
+  const total = Math.round(min);
+  if (total < 60) return `${total} min`;
+  const h = Math.floor(total / 60);
+  const m = total - h * 60;
   if (h < 48) return m ? `${h} h ${m} min` : `${h} h`;
   return `${(min / 1440).toFixed(1)} days`;
 }
@@ -117,6 +119,25 @@ function valueAt(t, anc) {
   }
   return anc[anc.length - 1][0];
 }
+function tOf(v, anc) {
+  for (let i = 1; i < anc.length; i++) {
+    const [v0, t0] = anc[i - 1];
+    const [v1, t1] = anc[i];
+    if (v <= v1) return t0 + ((v - v0) / Math.max(v1 - v0, 1e-9)) * (t1 - t0);
+  }
+  return 1;
+}
+function rampAt(t) {
+  for (let i = 1; i < RAMP.length; i++) {
+    const [t1, c1] = RAMP[i];
+    if (t <= t1) {
+      const [t0, c0] = RAMP[i - 1];
+      const u = (t - t0) / (t1 - t0);
+      return c0.map((x, j) => x + (c1[j] - x) * u);
+    }
+  }
+  return RAMP[RAMP.length - 1][1];
+}
 function rasterStyle(stats, k) {
   const anc = anchors(stats);
   const scale = bandMeta(k).scale;
@@ -171,7 +192,7 @@ const map = new Map({
 const scaleLine = map.getControls().getArray().find((c) => c instanceof ScaleLine);
 
 function pointStyle(f) {
-  const sel = S.selected && f.get('rank') === S.selected.rank && !f.get('click');
+  const sel = f.get('regionTop') != null ? S.regionRank === f.get('rank') : S.selected && f.get('rank') === S.selected.rank && !f.get('click');
   if (f.get('click')) {
     return new Style({ image: new Circle({ radius: 6, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#c2185b', width: 3 }) }) });
   }
@@ -503,6 +524,18 @@ let hovered = null;
 const tip = $('#hover-tip');
 map.on('pointermove', (evt) => {
   if (evt.dragging) return;
+  if (drawing()) { tip.classList.add('hidden'); return; }
+  if (region.active) {
+    const v = region.valueAt(evt.coordinate);
+    const f = map.forEachFeatureAtPixel(evt.pixel, (f) => f, { layerFilter: (l) => l === pointLayer });
+    map.getTargetElement().style.cursor = f ? 'pointer' : '';
+    if (v === undefined) { tip.classList.add('hidden'); return; }
+    tip.textContent = isFinite(v) ? fmtTime(v) : 'no route on foot';
+    tip.style.left = `${evt.pixel[0]}px`;
+    tip.style.top = `${evt.pixel[1]}px`;
+    tip.classList.remove('hidden');
+    return;
+  }
   if (!S.code) {
     const f = map.forEachFeatureAtPixel(evt.pixel, (f) => f, { layerFilter: (l) => l === statesLayer });
     const code = f?.get('code') || null;
@@ -533,6 +566,8 @@ map.on('pointermove', (evt) => {
 map.getViewport().addEventListener('mouseleave', () => tip.classList.add('hidden'));
 
 map.on('singleclick', (evt) => {
+  if (drawing()) return;
+  if (region.active) return region.onClick(evt);
   if (!S.code) {
     const f = map.forEachFeatureAtPixel(evt.pixel, (f) => f, { layerFilter: (l) => l === statesLayer });
     if (f) go(f.get('code'));
@@ -552,6 +587,21 @@ function go(code, metric = S.metric, network = S.network) {
 
 async function route() {
   const [, code = '', metric, network] = location.hash.split('/');
+  if (code === 'region') {
+    S.code = null;
+    S.summary = null;
+    S.selected = null;
+    S.regionRank = null;
+    hidePopup();
+    statesLayer.setVisible(false);
+    outlineLayer.getSource().clear();
+    setRaster();
+    document.title = 'Your region — Unreachable Places';
+    $('#state-select').value = '';
+    await region.enter(metric, network);
+    return;
+  }
+  region.exit();
   if (['hike', 'dist', 'trip'].includes(metric)) S.metric = metric;
   if (['roads', 'tracks'].includes(network)) S.network = network;
   const newCode = code.toUpperCase();
@@ -604,7 +654,7 @@ bindSeg('basemap', (v) => {
   $('#map').dataset.base = v;
   document.querySelectorAll('#basemap button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
 });
-$('#opacity').oninput = (e) => raster?.setOpacity(+e.target.value);
+$('#opacity').oninput = (e) => { raster?.setOpacity(+e.target.value); overlay?.setOpacity(+e.target.value); };
 $('#state-select').onchange = (e) => go(e.target.value);
 $('#units-btn').onclick = () => {
   S.imperial = !S.imperial;
@@ -619,6 +669,26 @@ $('#about-btn').onclick = () => {
   $('#about-body').innerHTML = aboutHtml(S.index.meta);
   $('#about').showModal();
 };
+
+// ------------------------------------------------------------------ custom regions
+let overlay = null;
+const region = initRegion({
+  map, $, S, DATA, tiffFor, hidePopup, showPopup, escapeHtml, linksHtml, landBadges, MANAGERS,
+  fmtTime, fmtElev, fmtArea, anchors, tOf, rampAt, rampCss, UNREACH_COLOR, pointLayer, routeLayer,
+  go: (path) => (location.hash = `#/${path}`),
+  setOverlayLayer: (l) => (overlay = l),
+  setSelectedRank: (r) => { S.regionRank = r; pointLayer.changed(); },
+  drawRouteCoords: (coords) => {
+    routeLayer.getSource().clear();
+    pointLayer.getSource().getFeatures().filter((f) => f.get('end')).forEach((f) => pointLayer.getSource().removeFeature(f));
+    if (coords.length < 2) return;
+    routeLayer.getSource().addFeature(new Feature(new LineString(coords)));
+    pointLayer.getSource().addFeature(new Feature({ geometry: new Point(coords[coords.length - 1]), end: true }));
+  },
+});
+function drawing() {
+  return !$('#draw-bar').classList.contains('hidden');
+}
 
 // ------------------------------------------------------------------ boot
 (async function boot() {

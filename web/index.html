@@ -39,6 +39,30 @@
         </div>
       </section>
 
+      <section id="region-panel" class="hidden">
+        <div class="region-head">
+          <h2>Your region</h2><span id="region-area" class="muted"></span>
+        </div>
+        <p class="region-intro">Hiking times recomputed in your browser for the area you drew. Change the settings to see how they shift.</p>
+        <div class="field">
+          <span>What counts as a road</span>
+          <div class="seg" id="r-sources">
+            <button data-v="3" title="Motorways, trunk and primary roads only">Highways only</button>
+            <button data-v="8" class="on" title="All public roads">All roads</button>
+            <button data-v="9" title="Also unpaved 4x4 / forest tracks">+ 4x4 tracks</button>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="r-trails" checked /> Trails and tracks speed you up</label>
+        <label class="range"><span>Walking pace</span><input id="r-pace" type="range" min="50" max="150" step="5" value="100" /><b id="r-pace-v">100%</b></label>
+        <label class="range"><span>Off-trail difficulty</span><input id="r-off" type="range" min="50" max="200" step="10" value="100" /><b id="r-off-v">normal</b></label>
+        <div id="region-status" class="muted"></div>
+        <div class="actions">
+          <button class="btn" id="r-share">Copy link</button>
+          <button class="btn" id="r-redraw">Draw again</button>
+          <button class="btn" id="r-exit">Close</button>
+        </div>
+      </section>
+
       <section id="legend" class="hidden"></section>
 
       <section id="list-section">
@@ -57,6 +81,7 @@
 
     <main id="map" data-base="topo">
       <div id="map-tools">
+        <button id="draw-btn" class="tool-btn" title="Draw your own region and recompute it with custom settings">✏️ Draw a region</button>
         <div class="seg small" id="basemap">
           <button data-v="topo" class="on">Topo</button>
           <button data-v="sat">Satellite</button>
@@ -65,6 +90,14 @@
         <label class="opacity" title="Overlay opacity">
           <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.85" />
         </label>
+      </div>
+      <div id="draw-bar" class="hidden">
+        <span>Click to add points, double-click to finish. Esc cancels.</span>
+        <div class="seg small">
+          <button data-shape="Polygon" class="on">Polygon</button>
+          <button data-shape="Box">Rectangle</button>
+        </div>
+        <button id="draw-cancel" class="btn">Cancel</button>
       </div>
       <div id="hover-tip" class="hidden"></div>
       <div id="popup" class="popup hidden"></div>

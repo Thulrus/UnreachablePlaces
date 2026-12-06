@@ -9,6 +9,15 @@ are also available.
 
 🌐 **Live site:** <https://thulrus.github.io/UnreachablePlaces/>
 
+Features:
+
+- **National overview**: states ranked by their most remote spot, for each measure.
+- **State maps**: heatmaps for all five layers, the top-10 spots with their exact routes, land status, and
+  click-anywhere values with approximate routes.
+- **Draw your own region**: outline any area and the browser recomputes hiking times there with your own
+  settings: what counts as a road (highways only, all roads, plus 4x4 tracks), trails on or off, walking
+  pace, and off-trail difficulty. The URL encodes the region and settings, so results can be shared.
+
 ## What it computes
 
 For every 250 m cell (500 m in Alaska) the pipeline computes five layers:
@@ -20,6 +29,9 @@ For every 250 m cell (500 m in Alaska) the pipeline computes five layers:
 | `dist_roads` | Straight-line distance to the nearest road (the classic "pole of inaccessibility") |
 | `dist_tracks` | Same, counting tracks |
 | `trip` | Drive from the nearest town or city, then hike |
+
+It also exports `model.tif`, the inputs of the walking model (speed factor, network class, elevation), so
+the web app can recompute custom regions client-side in a Web Worker (`web/src/region-worker.js`).
 
 For each layer it reports the top 10 spots per state, kept well apart from each other. The
 straight-line spots are refined against the exact road geometry. Each spot is annotated with the
@@ -76,7 +88,7 @@ PYTHONPATH=. .venv/bin/python -m pipeline.run --all --skip-done
 
 Source data is downloaded on first use into `cache/`: OSM extracts (~11 GB), Copernicus tiles, and
 WorldCover read through HTTP range requests. Results are written to `web/public/data/<STATE>/`:
-five cloud-optimized GeoTIFFs (Web Mercator, uint16) plus a `summary.json`. The national
+five cloud-optimized GeoTIFFs (Web Mercator, uint16), `model.tif` for custom regions, and a `summary.json`. The national
 `index.json` and `states.geojson` go in the same folder.
 
 ## Running the web app
@@ -87,7 +99,7 @@ cd web && npm install && npm run dev     # http://localhost:5173
 
 ## Deploying
 
-The map data (~0.5 GB) is not committed. It is stored as assets on the `data` GitHub release:
+The map data (~0.6 GB) is not committed. It is stored as assets on the `data` GitHub release:
 
 ```bash
 tools/publish_data.sh          # pack web/public/data and upload it to the release

@@ -126,6 +126,26 @@ def seg_filter(segs: np.ndarray, net: np.ndarray, g: StateGrid) -> np.ndarray:
     return segs[ok]
 
 
+def model_bands(cls, roads, tracks, mult, z, own) -> np.ndarray:
+    """Inputs of the walking model, for recomputing custom regions in the browser.
+
+    band 1: 0 outside the state, else 1 + 128 * network class + round(100 * speed factor)
+            (class: 1-8 road, 9 track, 10 trail/walkable; speed factor 0 = impassable)
+    band 2: elevation in metres (2 m steps) + 1000 (0 outside the state)
+    Road cells dropped as isolated networks are re-labelled so the browser sees the same
+    sources the pipeline used: kept only for the tracks network -> 9, otherwise -> 10.
+    """
+    c = cls.astype(np.int16)
+    road = (c >= 1) & (c <= 8)
+    c[road & ~roads & tracks] = config.TRACK
+    c[road & ~roads & ~tracks] = config.TRAIL
+    c[(c == config.TRACK) & ~tracks] = config.TRAIL
+    speed = np.clip(np.round(mult * 20) * 5, 0, 100).astype(np.int16)     # 5% steps compress well
+    b1 = np.where(own, 1 + 128 * c + speed, 0).astype(np.int16)
+    b2 = np.where(own, np.clip(np.round(z / 2) * 2 + 1000, 1, 32000), 0).astype(np.int16)
+    return np.stack([b1, b2])
+
+
 def nearest_segment(segs: np.ndarray, px: float, py: float, radius: float):
     """Exact distance from (px, py) (grid-origin offsets) to the nearest segment within radius."""
     s = segs
@@ -193,15 +213,17 @@ def encode(values: np.ndarray, scale: float, valid: np.ndarray, unreachable: np.
     return out
 
 
-def write_cog(arr: np.ndarray, g: StateGrid, crop, dest, workdir):
-    """Write a uint16 band as a Web-Mercator Cloud Optimized GeoTIFF."""
+def write_cog(arr: np.ndarray, g: StateGrid, crop, dest, workdir, overviews=True):
+    """Write a (bands, h, w) or (h, w) integer array as a Web-Mercator Cloud Optimized GeoTIFF."""
     r0, r1, c0, c1 = crop
+    if arr.ndim == 2:
+        arr = arr[None]
     src = workdir / f"_{dest.stem}.tif"
-    with rasterio.open(src, "w", driver="GTiff", width=c1 - c0, height=r1 - r0, count=1,
-                       dtype="uint16", nodata=0, crs=g.crs,
+    with rasterio.open(src, "w", driver="GTiff", width=c1 - c0, height=r1 - r0, count=arr.shape[0],
+                       dtype=arr.dtype.name, nodata=0, crs=g.crs,
                        transform=g.transform * rasterio.Affine.translation(c0, r0),
                        compress="deflate", tiled=True) as dst:
-        dst.write(arr[r0:r1, c0:c1], 1)
+        dst.write(arr[:, r0:r1, c0:c1])
     lon0, lat0, lon1, lat1 = g.geom_ll.bounds
     lat_c = (lat0 + lat1) / 2
     mres = g.res / math.cos(math.radians(lat_c))
@@ -216,6 +238,7 @@ def write_cog(arr: np.ndarray, g: StateGrid, crop, dest, workdir):
     dest.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["gdal_translate", "-q", "-of", "COG", "-co", "COMPRESS=DEFLATE", "-co", "PREDICTOR=2",
                     "-co", "LEVEL=9", "-co", "BLOCKSIZE=256", "-co", "OVERVIEW_RESAMPLING=NEAREST",
+                    "-co", "OVERVIEWS=AUTO" if overviews else "OVERVIEWS=NONE",
                     str(tmp), str(dest)], check=True, env=terrain.GDAL_ENV)
     src.unlink()
     tmp.unlink()
@@ -376,6 +399,9 @@ def process_state(code: str):
         inf = ~np.isfinite(F)
         # open water nobody can walk to is simply not drawn; only land without a route is flagged
         write_cog(encode(F, scale, land, inf), g, crop, outdir / f"{key}.tif", wd)
+
+    write_cog(model_bands(cls, roads, tracks, mult, zc, own), g, crop, outdir / "model.tif", wd,
+              overviews=False)
 
     lon0, lat0, lon1, lat1 = g.geom_ll.bounds
     summary = {

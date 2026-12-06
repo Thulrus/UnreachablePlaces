@@ -42,6 +42,14 @@ are treated as walking paths, not starting points. Larger networks on islands se
 <p>Travel times are calculated with Dijkstra’s algorithm on a grid. Each cell connects to 16 neighbors,
 which keeps the error from moving on a grid to about 3%. Driving speeds (km/h) for the “from a town” measure: ${roads}.</p>
 
+<h3>Draw your own region</h3>
+<p>Use <b>✏️ Draw a region</b> to outline any area in the US, such as a county, a national forest or a stretch of
+desert. Your browser then recomputes hiking times there with the same model, using
+terrain, land cover and road data the pipeline exports for each state. You can change what counts as a road
+(highways only, all roads, or 4x4 tracks too), whether trails speed you up, your walking pace, and how hard
+off-trail travel is. Roads up to 40 km outside the drawn area still count. Regions can be up to 60,000 km²,
+and larger ones are computed on a coarser grid. The link includes your region and settings, so you can share it.</p>
+
 <h3>Land status</h3>
 <p>Each top spot is checked against <a href="https://www.usgs.gov/programs/gap-analysis-project/science/pad-us-data-overview" target="_blank" rel="noopener">PAD-US 4.1</a>,
 the national database of protected and public lands. Spots on military ranges or land closed to the public are flagged,

@@ -90,6 +90,27 @@ footer { padding: 10px 20px 14px; border-top: 1px solid var(--line); font-size: 
 .link:hover { color: var(--text); }
 
 #map { flex: 1; position: relative; background: #0f0d14; }
+.tool-btn {
+  background: rgba(29, 25, 38, 0.92); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px;
+  cursor: pointer; font-size: 13px; color: var(--text);
+}
+.tool-btn:hover { border-color: var(--accent); }
+#draw-bar {
+  position: absolute; z-index: 8; left: 50%; top: 58px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center;
+  background: rgba(29, 25, 38, 0.95); border: 1px solid var(--accent); border-radius: 10px; padding: 8px 12px; font-size: 13px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); white-space: nowrap;
+}
+#region-panel { padding: 8px 20px 4px; display: grid; gap: 10px; }
+.region-head { display: flex; align-items: baseline; justify-content: space-between; }
+.region-head h2 { margin: 0; font-size: 17px; }
+.region-intro { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.check input { accent-color: var(--accent); }
+.range { display: grid; grid-template-columns: 120px 1fr 74px; gap: 8px; align-items: center; font-size: 13px; }
+.range input { accent-color: var(--accent); width: 100%; }
+.range b { font-weight: 600; font-size: 12.5px; text-align: right; }
+#region-status { font-size: 12.5px; min-height: 1.2em; }
+#region-panel .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 #map-tools { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; gap: 8px; align-items: center; }
 #map-tools .seg { background: rgba(29, 25, 38, 0.92); backdrop-filter: blur(4px); }
 .opacity { background: rgba(29, 25, 38, 0.92); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; display: flex; }
@@ -156,5 +177,7 @@ dialog .close { position: sticky; top: 0; float: right; background: none; border
   .controls { padding: 8px 14px 0; gap: 8px; }
   #map { flex: 1; min-height: 0; }
   .popup { width: 260px; }
-  #map-tools { top: 8px; right: 8px; }
+  #map-tools { top: 8px; right: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  #draw-bar { top: auto; bottom: 10px; white-space: normal; width: calc(100% - 20px); flex-wrap: wrap; }
+  #region-panel { padding: 8px 14px 0; }
 }
