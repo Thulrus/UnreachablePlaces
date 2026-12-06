@@ -29,7 +29,10 @@ PY
 if ! gh release view data >/dev/null 2>&1; then
   gh release create data --title "Map data" --notes "Generated map data for the web app (see pipeline/). Rebuilt with python -m pipeline.run --all." --latest=false
 fi
-# remove old parts, then upload the new ones
-for a in $(gh release view data --json assets -q '.assets[].name'); do gh release delete-asset data "$a" -y; done
+# upload (replacing same-named parts) first, then remove stale parts, so a deploy running
+# meanwhile never sees an empty release
 gh release upload data "$OUT"/data-*.tar --clobber
+for a in $(gh release view data --json assets -q '.assets[].name'); do
+  [ -e "$OUT/$a" ] || gh release delete-asset data "$a" -y
+done
 echo "Uploaded. Trigger a deploy with: gh workflow run deploy.yml"
