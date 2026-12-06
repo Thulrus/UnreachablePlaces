@@ -24,7 +24,7 @@ from scipy.spatial import cKDTree
 from . import config, osm, terrain
 from .annotate import annotate_point
 from .dijkstra import LENGTHS, NEIGHBOURS, backtrack, rasterize_lines, travel_time
-from .states import StateGrid, all_states, geofabrik_slug, neighbours, state_grid
+from .states import StateGrid, all_states, geofabrik_slug, neighbours, project, state_grid
 
 
 def log(msg):
@@ -72,9 +72,8 @@ def load_network(g: StateGrid, codes: list[str]):
 
 def masks(g: StateGrid, codes: list[str]):
     t = g.to_proj()
-    from shapely.ops import transform as st
     def proj(geom):
-        return st(lambda x, y, z=None: t.transform(x, y), geom)
+        return project(geom, t)
     states = all_states()
     us = rasterize([(proj(states.loc[c].geometry), 1) for c in codes], out_shape=g.shape,
                    transform=g.transform, dtype=np.uint8).astype(bool)
@@ -176,10 +175,15 @@ def write_cog(arr: np.ndarray, g: StateGrid, crop, dest, workdir):
                        transform=g.transform * rasterio.Affine.translation(c0, r0),
                        compress="deflate", tiled=True) as dst:
         dst.write(arr[r0:r1, c0:c1], 1)
-    lat_c = (g.geom_ll.bounds[1] + g.geom_ll.bounds[3]) / 2
+    lon0, lat0, lon1, lat1 = g.geom_ll.bounds
+    lat_c = (lat0 + lat1) / 2
     mres = g.res / math.cos(math.radians(lat_c))
+    from rasterio.warp import transform_bounds
+    te = transform_bounds("EPSG:4326", "EPSG:3857", max(lon0 - 0.05, -180), max(lat0 - 0.05, -85),
+                          min(lon1 + 0.05, 180), min(lat1 + 0.05, 85))
     tmp = workdir / f"_{dest.stem}_3857.tif"
     subprocess.run(["gdalwarp", "-q", "-overwrite", "-t_srs", "EPSG:3857", "-tr", str(mres), str(mres),
+                    "-te", *map(str, te), "-tap",
                     "-r", "near", "-srcnodata", "0", "-dstnodata", "0", "-co", "COMPRESS=DEFLATE",
                     str(src), str(tmp)], check=True, env=terrain.GDAL_ENV)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -269,12 +273,14 @@ def process_state(code: str):
     feat_tree = cKDTree(np.array([(f[0], f[1]) for f in feats])) if feats else None
     town_tree = cKDTree(np.array([(f[0], f[1]) for f in towns])) if towns else None
 
+    # top spots must be reachable over land from some road or track (no offshore islets)
+    connected = land & np.isfinite(fields["hike_tracks"])
     bands = {}
     for key, (label, unit, scale) in config.BANDS.items():
         F = fields[key]
         is_dist = key.startswith("dist")
         unreachable = ~np.isfinite(F)
-        vals = F[land & ~unreachable]
+        vals = F[connected & ~unreachable]
         stats = {
             "label": label, "unit": unit,
             "max": float(vals.max()) if vals.size else None,
@@ -284,12 +290,12 @@ def process_state(code: str):
             "unreachable_km2": round(float(np.count_nonzero(land & unreachable) * area_cell), 1),
         }
         tops = []
-        for rank, (r, c) in enumerate(top_points(F, land, config.TOP_N, sep_cells), 1):
+        for rank, (r, c) in enumerate(top_points(F, connected, config.TOP_N, sep_cells), 1):
             x, y = cell_xy(r, c)
             pt = {"rank": rank, "value": float(F[r, c])}
             route = None
             if is_dist:
-                ref = refine_distance(segs_ok, 8 if key == "dist_roads" else config.TRACK, g, land,
+                ref = refine_distance(segs_ok, 8 if key == "dist_roads" else config.TRACK, g, connected,
                                       r, c, float(F[r, c]))
                 if ref:
                     x, y, d, qx, qy = ref
@@ -337,11 +343,9 @@ def process_state(code: str):
         F = fields[key]
         inf = ~np.isfinite(F)
         # open water nobody can walk to is simply not drawn; only land without a route is flagged
-        write_cog(encode(F, scale, own & ~(inf & ~land), inf), g, crop, outdir / f"{key}.tif", wd)
+        write_cog(encode(F, scale, land, inf), g, crop, outdir / f"{key}.tif", wd)
 
     lon0, lat0, lon1, lat1 = g.geom_ll.bounds
-    if code == "AK":
-        lon0, lon1 = 172.0, -129.9    # Alaska crosses the antimeridian
     summary = {
         "code": code, "name": g.name, "res_m": g.res,
         "bbox": [round(lon0, 4), round(lat0, 4), round(lon1, 4), round(lat1, 4)],

@@ -149,7 +149,8 @@ dialog .close { position: sticky; top: 0; float: right; background: none; border
 
 @media (max-width: 800px) {
   #app { flex-direction: column-reverse; }
-  #panel { width: 100%; height: 48vh; border-right: 0; border-top: 1px solid var(--line); }
+  #panel { width: 100%; height: 50vh; border-right: 0; border-top: 1px solid var(--line); overflow-y: auto; display: block; }
+  #list-section { overflow: visible; }
   #panel header { padding: 10px 14px 0; }
   .tagline { display: none; }
   .controls { padding: 8px 14px 0; gap: 8px; }

@@ -10,12 +10,17 @@ import numpy as np
 from affine import Affine
 from pyproj import CRS, Transformer
 from shapely.geometry import box
-from shapely.ops import transform as shp_transform
+import shapely
 
 from . import config
 from .download import fetch
 
 EXCLUDE = {"AS", "GU", "MP", "VI"}   # territories without usable source coverage
+
+
+def project(geom, transformer: Transformer):
+    """Reproject a shapely geometry with a pyproj Transformer (vectorised)."""
+    return shapely.transform(geom, lambda c: np.column_stack(transformer.transform(c[:, 0], c[:, 1])))
 
 
 def geofabrik_slug(name: str) -> str:
@@ -28,6 +33,9 @@ def all_states() -> gpd.GeoDataFrame:
     path = fetch(config.CENSUS_STATES, "census/cb_2023_us_state_500k.zip")
     gdf = gpd.read_file(f"zip://{path}")
     gdf = gdf[~gdf.STUSPS.isin(EXCLUDE)].set_index("STUSPS").sort_values("NAME")
+    # Alaska's outer Aleutians lie past 180°; drop them so the state doesn't wrap the globe
+    ak = gdf.loc["AK", "geometry"]
+    gdf.loc["AK", "geometry"] = ak.intersection(box(-179.9999, 40, -100, 80))
     return gdf[["NAME", "STATEFP", "ALAND", "geometry"]]
 
 
@@ -68,7 +76,7 @@ class StateGrid:
 
     def geom_proj(self):
         t = self.to_proj()
-        return shp_transform(lambda x, y, z=None: t.transform(x, y), self.geom_ll)
+        return project(self.geom_ll, t)
 
     def bounds_proj(self):
         x0, y1 = self.transform * (0, 0)
@@ -109,7 +117,7 @@ def state_grid(code: str) -> StateGrid:
         f"+ellps=GRS80 +units=m +no_defs")
     res = config.RES_OVERRIDES.get(code, config.RES_M)
     t = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
-    gp = shp_transform(lambda x, y, z=None: t.transform(x, y), geom)
+    gp = project(geom, t)
     minx, miny, maxx, maxy = gp.bounds
     b = config.BUFFER_M
     minx = math.floor((minx - b) / res) * res

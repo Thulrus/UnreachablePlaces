@@ -440,6 +440,10 @@ async function clickRaster(evt) {
         routeLayer.getSource().addFeature(new Feature(new LineString(coords)));
         pointLayer.getSource().addFeature(new Feature({ geometry: new Point(coords[coords.length - 1]), end: true }));
       }
+      const ext = routeLayer.getSource().getExtent();
+      if (coords.length > 1 && isFinite(ext[0])) {
+        map.getView().fit(ext, { padding: [200, 80, 60, 80], maxZoom: 13, duration: 500 });
+      }
       btn.textContent = complete ? 'Route shown' : 'Route (partial)';
       btn.disabled = true;
     } catch (e) {
