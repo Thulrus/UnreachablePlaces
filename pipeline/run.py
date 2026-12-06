@@ -273,11 +273,14 @@ def process_state(code: str):
     feat_tree = cKDTree(np.array([(f[0], f[1]) for f in feats])) if feats else None
     town_tree = cKDTree(np.array([(f[0], f[1]) for f in towns])) if towns else None
 
-    # top spots must be reachable over land from some road or track (no offshore islets)
-    connected = land & np.isfinite(fields["hike_tracks"])
+    # Top spots must be reachable over land from the same kind of network: an island with
+    # only tracks is not "far from a road" when measured straight across the sea.
+    reach_by = {"hike_roads": "hike_roads", "dist_roads": "hike_roads",
+                "hike_tracks": "hike_tracks", "dist_tracks": "hike_tracks", "trip": "trip"}
     bands = {}
     for key, (label, unit, scale) in config.BANDS.items():
         F = fields[key]
+        connected = land & np.isfinite(fields[reach_by[key]])
         is_dist = key.startswith("dist")
         unreachable = ~np.isfinite(F)
         vals = F[connected & ~unreachable]
@@ -405,14 +408,32 @@ def build_index():
     log(f"index: {len(index)} states")
 
 
+def reannotate():
+    """Fill in land status for top spots whose PAD-US lookup failed during a run."""
+    for p in sorted(config.OUT.glob("*/summary.json")):
+        s = json.loads(p.read_text())
+        n = 0
+        for b in s["bands"].values():
+            for pt in b["top"]:
+                if "land" not in pt:
+                    pt.update(annotate_point(pt["lat"], pt["lon"]))
+                    n += "land" in pt
+        if n:
+            p.write_text(json.dumps(s, separators=(",", ":")))
+            log(f"{s['code']}: annotated {n} spots")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("states", nargs="*")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--index", action="store_true", help="only rebuild index.json")
     ap.add_argument("--skip-done", action="store_true")
+    ap.add_argument("--reannotate", action="store_true", help="retry missing PAD-US lookups")
     a = ap.parse_args()
-    if not a.index:
+    if a.reannotate:
+        reannotate()
+    elif not a.index:
         codes = list(all_states().index) if a.all else [s.upper() for s in a.states]
         failed = []
         for c in codes:

@@ -576,7 +576,12 @@ async function route() {
   } else {
     S.summary = null;
     outlineLayer.getSource().clear();
-    if (changedState) map.getView().animate({ center: fromLonLat([-98.5, 39.5]), zoom: window.innerWidth < 800 ? 3 : 4, duration: 500 });
+    if (changedState) {
+      // whole US incl. Alaska and Hawaii on wide screens, the lower 48 on narrow ones
+      const wide = map.getSize()?.[0] > 1000;
+      const ext = transformExtent(wide ? [-170, 18, -66, 70] : [-125, 24, -66, 50], 'EPSG:4326', 'EPSG:3857');
+      map.getView().fit(ext, { padding: [20, 20, 20, 20], duration: 500 });
+    }
     document.title = 'Unreachable Places — the most remote spots in every US state';
   }
   statesLayer.setVisible(!S.code);

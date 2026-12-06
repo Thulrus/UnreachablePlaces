@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 from . import config
 from .download import get_json
@@ -17,16 +18,21 @@ def annotate_point(lat: float, lon: float) -> dict:
     if cache.exists():
         data = json.loads(cache.read_text())
     else:
-        try:
-            data = get_json(config.PADUS_QUERY, {
-                "geometry": f"{lon},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326",
-                "spatialRel": "esriSpatialRelIntersects", "returnGeometry": "false", "f": "json",
-                "outFields": "FeatClass,Unit_Nm,Mang_Name,Mang_Type,Des_Tp,Pub_Access,GAP_Sts",
-            })
-        except Exception as e:      # annotation is optional; never fail the state for it
-            print(f"  PAD-US lookup failed for {lat},{lon}: {e}")
-            return {}
-        if "error" in data:
+        data = None
+        for attempt in range(5):
+            try:
+                data = get_json(config.PADUS_QUERY, {
+                    "geometry": f"{lon},{lat}", "geometryType": "esriGeometryPoint", "inSR": "4326",
+                    "spatialRel": "esriSpatialRelIntersects", "returnGeometry": "false", "f": "json",
+                    "outFields": "FeatClass,Unit_Nm,Mang_Name,Mang_Type,Des_Tp,Pub_Access,GAP_Sts",
+                })
+            except Exception as e:
+                data = {"error": str(e)}
+            if "error" not in data:
+                break
+            time.sleep(5 * (attempt + 1))    # the service rate-limits bursts
+        if data is None or "error" in data:  # annotation is optional; never fail the state for it
+            print(f"  PAD-US lookup failed for {lat},{lon}: {data and data.get('error')}")
             return {}
         cache.parent.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(data))

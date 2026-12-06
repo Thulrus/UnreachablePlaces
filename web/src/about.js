@@ -50,6 +50,10 @@ because being remote doesn’t mean you’re allowed to go there. Spots not foun
     more remote than they are. Roads tagged private or no-access are not counted as roads.</li>
   <li>The model doesn’t include snow, seasons, river fords, vegetation density within a land-cover class, or technical
     climbing. Treat the times as a consistent comparison, not as a hiking plan.</li>
+  <li>The model only walks. In lake country like Minnesota’s Boundary Waters, or along barrier islands, a canoe or boat
+    can be much faster than the walking times shown.</li>
+  <li>Only US roads count. A spot near the Canadian or Mexican border may have a closer road on the
+    other side, but you can’t legally start from there without crossing the border.</li>
   <li>Alaska is computed at 500 m, and its outer Aleutian islands west of 180° are left out.</li>
   <li>${meta.res_m} m cells blur narrow features. A route found by clicking on the map follows the coloring downhill and is only
     an approximation. The routes to the top spots are the exact computed paths.</li>
