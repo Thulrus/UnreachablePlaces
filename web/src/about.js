@@ -36,6 +36,9 @@ badlands that a coarse grid would smooth over still count this way.</p>
 <p><b>Water</b> can only be crossed where a road or trail crosses it, such as a bridge or ford. Lakes and large rivers become
 barriers, so areas cut off by water can show as <i>no land route</i>. The route search only uses US land. Roads up to
 ${meta.buffer_m / 1000} km outside a state still count, so places near a state border aren’t made to look falsely remote.</p>
+<p><b>Roads you can’t drive to don’t count.</b> Small road networks that aren’t connected to the rest of the
+road system, such as the streets of Supai village at the bottom of the Grand Canyon or service roads on Isle Royale,
+are treated as walking paths, not starting points. Larger networks on islands served by car ferries still count.</p>
 <p>Travel times are calculated with Dijkstra’s algorithm on a grid. Each cell connects to 16 neighbors,
 which keeps the error from moving on a grid to about 3%. Driving speeds (km/h) for the “from a town” measure: ${roads}.</p>
 

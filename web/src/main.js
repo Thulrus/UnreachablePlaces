@@ -77,7 +77,7 @@ const ACCESS = { OA: ['Open access', 'open'], RA: ['Restricted access', 'restric
 function landBadges(land) {
   if (!land) return '';
   const b = [];
-  if (land.military) b.push('<span class="badge closed">Military</span>');
+  if (land.military) b.push('<span class="badge closed">Military / restricted site</span>');
   const [label, cls] = ACCESS[land.access] || ACCESS.UK;
   if (land.unit || land.access !== 'UK') b.push(`<span class="badge ${cls}">${label}</span>`);
   if (land.wilderness) b.push('<span class="badge wild">Wilderness</span>');

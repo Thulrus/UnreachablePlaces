@@ -15,6 +15,7 @@ RES_M = 250                     # analysis cell size (metres)
 RES_OVERRIDES = {"AK": 500}     # Alaska is huge; 500 m keeps it tractable
 FINE_FACTOR = 3                 # DEM is sampled at RES/3 to measure sub-cell ruggedness
 BUFFER_M = 40_000               # roads/terrain this far outside the state are included
+MIN_NETWORK_KM = 25             # road networks smaller than this, not connected to anything, don't count
 
 # ---------------------------------------------------------------- OSM classes
 # code -> (label, driving speed km/h). Codes 1-8 = "roads", 9 = tracks, 10 = trails.

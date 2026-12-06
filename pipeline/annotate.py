@@ -48,12 +48,16 @@ def annotate_point(lat: float, lon: float) -> dict:
     access = max((a.get("Pub_Access") or "UK" for a in pool), key=lambda x: _ACCESS_RANK.get(x, 1))
     if any(a.get("Mang_Name") == "DOD" and a.get("Pub_Access") == "XA" for a in feats):
         access = "XA"
+    # Department of Energy sites (Nevada Test Site, Hanford, INL, Los Alamos...) are closed
+    # to the public even where PAD-US records access as unknown.
+    if main.get("Mang_Name") == "DOE" and access == "UK":
+        access = "XA"
     units = []
     for a in feats:
         u = a.get("Unit_Nm")
         if u and u not in units:
             units.append(u)
-    military = any(a.get("Mang_Name") == "DOD" or a.get("Des_Tp") == "MIL" for a in feats)
+    military = any(a.get("Mang_Name") in ("DOD", "DOE") or a.get("Des_Tp") == "MIL" for a in feats)
     wilderness = any(a.get("Des_Tp") in ("WA", "WSA") for a in feats)
     return {"land": {"unit": main.get("Unit_Nm"), "manager": main.get("Mang_Name"),
                      "manager_type": main.get("Mang_Type"), "access": access, "units": units[:5],

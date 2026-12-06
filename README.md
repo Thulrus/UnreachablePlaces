@@ -34,6 +34,8 @@ and other closed land are flagged.
 - **Ruggedness.** Slope is measured on a grid at ⅓ of the cell size (Copernicus GLO-90 elevation). Each cell
   is slowed by how much harder its sub-cell terrain is to cross than its average slope suggests, so cliffs
   and badlands still count.
+- **Isolated road networks** under 25 km that connect to nothing (e.g. Supai village in the Grand Canyon)
+  aren't counted as access points.
 - **Water** is impassable except where a road or trail crosses it. Islands show up as *no land route*.
 - **Borders.** Roads within 40 km outside a state are included, so spots near a border aren't falsely remote.
   Routes only use US land.

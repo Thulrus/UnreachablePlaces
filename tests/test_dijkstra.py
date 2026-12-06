@@ -105,3 +105,15 @@ def test_ruggedness_strips_match_direct_computation():
     cy, cx = np.gradient(z.reshape(300, 3, 20, 3).mean(axis=(1, 3)), 90.0)
     expect = np.clip(pf / _pace_sym(np.hypot(cx, cy)), 1, 20)
     assert np.allclose(rug, expect, rtol=1e-4)
+
+
+def test_prune_isolated_drops_small_disconnected_networks():
+    from pipeline.run import prune_isolated
+    m = np.zeros((200, 200), bool)
+    m[100, 0:200] = True          # long road crossing the grid (touches edges)
+    m[20:24, 50:54] = True        # small isolated village network (~4 km at 250 m)
+    m[150, 30:170] = True         # isolated but long (35 km at 250 m) -> kept
+    out = prune_isolated(m, 250.0, min_km=25)
+    assert out[100].all()
+    assert not out[20:24, 50:54].any()
+    assert out[150, 30:170].all()

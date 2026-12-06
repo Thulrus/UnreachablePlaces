@@ -99,6 +99,33 @@ def top_points(values: np.ndarray, valid: np.ndarray, n: int, sep_cells: float):
     return picks
 
 
+def prune_isolated(mask: np.ndarray, res: float, min_km: float = config.MIN_NETWORK_KM) -> np.ndarray:
+    """Drop road networks you cannot drive to: small connected clusters of road cells
+    (e.g. village streets at the bottom of the Grand Canyon). Clusters touching the grid
+    edge are kept, since they continue beyond it."""
+    lab, n = ndimage.label(mask, structure=np.ones((3, 3), bool))
+    if n == 0:
+        return mask
+    sizes = np.bincount(lab.ravel(), minlength=n + 1)
+    keep = sizes * res / 1000 >= min_km
+    edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+    keep[edge] = True
+    keep[0] = False
+    return keep[lab]
+
+
+def seg_filter(segs: np.ndarray, net: np.ndarray, g: StateGrid) -> np.ndarray:
+    """Keep segments whose midpoint lies on a kept network cell (or outside the grid)."""
+    mx = (segs[:, 0] + segs[:, 2]) / 2
+    my = (segs[:, 1] + segs[:, 3]) / 2
+    c = np.floor(mx / g.res).astype(np.int64)
+    r = g.height - 1 - np.floor(my / g.res).astype(np.int64)
+    inside = (r >= 0) & (r < g.height) & (c >= 0) & (c < g.width)
+    ok = ~inside
+    ok[inside] = net[r[inside], c[inside]]
+    return segs[ok]
+
+
 def nearest_segment(segs: np.ndarray, px: float, py: float, radius: float):
     """Exact distance from (px, py) (grid-origin offsets) to the nearest segment within radius."""
     s = segs
@@ -219,8 +246,9 @@ def process_state(code: str):
     mult[~us] = 0.0
     log(f"  terrain ready: ruggedness mean {rug[own].mean():.2f}, water cells {np.count_nonzero(own & (lc == 80)):,}")
 
-    roads = (cls >= 1) & (cls <= 8)
-    tracks = (cls >= 1) & (cls <= config.TRACK)
+    roads = prune_isolated((cls >= 1) & (cls <= 8), g.res)
+    tracks = prune_isolated((cls >= 1) & (cls <= config.TRACK), g.res)
+    log(f"  isolated networks dropped: {np.count_nonzero((cls >= 1) & (cls <= 8) & ~roads):,} road cells")
     onpath = ((cls > 0) & us_dil).astype(np.uint8)
     zero = np.zeros(g.shape, np.float32)
     w = g.width
@@ -298,7 +326,8 @@ def process_state(code: str):
             pt = {"rank": rank, "value": float(F[r, c])}
             route = None
             if is_dist:
-                ref = refine_distance(segs_ok, 8 if key == "dist_roads" else config.TRACK, g, connected,
+                net = roads if key == "dist_roads" else tracks
+                ref = refine_distance(seg_filter(segs_ok, net, g), 8 if key == "dist_roads" else config.TRACK, g, connected,
                                       r, c, float(F[r, c]))
                 if ref:
                     x, y, d, qx, qy = ref
